@@ -2135,7 +2135,7 @@ Shell2Regex = compose(re.compile, Sub(r'^',r'^'), Sub(r'$', r'$'), Sub(r'((?<!\\
 def field_updater(field, how):
     # the actual value updater: given a value returns either "how(<value>)" or the constant "<how>"
     xform_    = lambda iv: (iv[0], (choice(callable, identity, const)(how))(iv[1]))
-    do_update = choice(lambda t  : isinstance(t, (int, long)),
+    do_update = choice(lambda t  : isinstance(t, (int,)),
                        lambda idx: (lambda f: f[0]==idx),
                        lambda fn : (lambda f: fn(f[1])))(field)
     return compose(Map(compose(operator.itemgetter(1), choice(do_update, xform_, identity))), enumerate)
