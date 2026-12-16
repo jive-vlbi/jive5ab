@@ -34,22 +34,28 @@ identity = lambda x    : x
 # Using our "List( ... )" below eliminates that, only transforms
 # into list under Py3, and is a no-op in Py2
 try:
-    t       = raw_input
-    List    = identity
+    t          = raw_input
+    List       = identity
     # In Py2 we never have to consume an iterable for its side effects
-    consume = identity
-    Range   = range
-    Input   = raw_input
+    consume    = identity
+    # Range guarantees to return a list(); XRange is lazy
+    Range      = range
+    XRange     = xrange
+    Input      = raw_input
+    PyIntTypes = (int, long)
 except NameError:
     List  = list
-    Range = lambda *args: list(range(*args))
+    # Range guarantees to return a list(); XRange is lazy
+    Range      = lambda *args: list(range(*args))
+    XRange     = range
     # Thanks to Py3 one must sometimes drain an iterable for its side effects. Thanks guys!
     # From https://docs.python.org/2/library/itertools.html#recipes
     #     consume(), all_equal()
-    consume  = functools.partial(collections.deque, maxlen=0)
-    Input    = input
+    consume    = functools.partial(collections.deque, maxlen=0)
+    Input      = input
     # From https://portingguide.readthedocs.io/en/latest/strings.html#conversion-to-text
-    unicode  = str
+    unicode    = str
+    PyIntTypes = (int,)
 
 # Can easily insert this one in composition
 def Print(x):
@@ -2135,7 +2141,7 @@ Shell2Regex = compose(re.compile, Sub(r'^',r'^'), Sub(r'$', r'$'), Sub(r'((?<!\\
 def field_updater(field, how):
     # the actual value updater: given a value returns either "how(<value>)" or the constant "<how>"
     xform_    = lambda iv: (iv[0], (choice(callable, identity, const)(how))(iv[1]))
-    do_update = choice(lambda t  : isinstance(t, (int,)),
+    do_update = choice(lambda t  : isinstance(t, PyIntTypes),
                        lambda idx: (lambda f: f[0]==idx),
                        lambda fn : (lambda f: fn(f[1])))(field)
     return compose(Map(compose(operator.itemgetter(1), choice(do_update, xform_, identity))), enumerate)
@@ -2144,7 +2150,7 @@ def updater(field, how, inp):
     return compose(type(inp), field_updater(field, how))(inp)
 
 # Given a list of DiskScan objects, count the ".name()" values and return only those whose number>1
-getDupScans = compose(Map(operator.itemgetter(0)), Filter(lambda kv: kv[1]>1), iteritems,
+getDupScans = compose(List, Map(operator.itemgetter(0)), Filter(lambda kv: kv[1]>1), iteritems,
                       Counter, Map(operator.methodcaller('name')))
 
 ## Mark5 disk pack as source
@@ -2175,9 +2181,9 @@ class DiskSource(DataSource):
             if first<0 or last>self.nScan:
                 raise RuntimeError("Scan selection {0} is out of range, 1-{1} scans on disk pack".format(p, self.nScan))
             # collect all matching scaninfo
-            scanrange    = xrange(first, last)
+            scanrange    = XRange(first, last)
             # return list with scan_set 1-based scan numbers
-            return zip(xrange(first+1, last+1), map(compose(operator.itemgetter(3), send_query, "scandir={0:d};".format), scanrange))
+            return zip(XRange(first+1, last+1), map(compose(operator.itemgetter(3), send_query, "scandir={0:d};".format), scanrange))
 
         # hmmmm not integer scan range so must be pattern :-(
         # scan_set=<pattern> + scan_set=next should allow us to iterate through the matching scans
